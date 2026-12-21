@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AutoStock Pro | Inventario de Autos en Línea</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            slate: { 850: '#152033' }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #f1f5f9; }
+    .modal-backdrop { background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(4px); }
+    .card-hover { transition: transform .15s ease, box-shadow .15s ease; }
+    .card-hover:hover { transform: translateY(-2px); box-shadow: 0 10px 25px -5px rgba(15,23,42,.1); }
+  </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col">
+
+  <!-- HEADER -->
+  <header class="bg-slate-900 text-white sticky top-0 z-30 shadow-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center shrink-0">
+          <i data-lucide="car-front" class="w-6 h-6 text-white"></i>
+        </div>
+        <div class="truncate">
+          <h1 class="text-lg font-bold leading-tight truncate">AutoStock Pro</h1>
+          <p class="text-xs text-slate-400 truncate">Inventario en tiempo real por VIN</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <span id="syncStatus" class="hidden sm:inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full bg-slate-800 text-slate-300">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span> En línea
+        </span>
+        <button onclick="openManagerModal()" title="Configuración de gerente"
+          class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition">
+          <i data-lucide="lock" class="w-4 h-4"></i>
+        </button>
+        <button onclick="openCarModal()"
+          class="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold px-3.5 py-2 rounded-lg transition shadow-sm">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span>Agregar Auto</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN -->
+  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 space-y-6">
+
+    <!-- KPIs -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-500 uppercase tracking-wide">Total Unidades</span>
+          <i data-lucide="layers" class="w-4 h-4 text-slate-400"></i>
+        </div>
+        <p id="kpiTotal" class="text-3xl font-extrabold text-slate-900 mt-2">0</p>
+      </div>
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-emerald-600 uppercase tracking-wide">Disponibles</span>
+          <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-500"></i>
+        </div>
+        <p id="kpiAvailable" class="text-3xl font-extrabold text-emerald-600 mt-2">0</p>
+      </div>
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-amber-600 uppercase tracking-wide">Apartados</span>
+          <i data-lucide="clock" class="w-4 h-4 text-amber-500"></i>
+        </div>
+        <p id="kpiReserved" class="text-3xl font-extrabold text-amber-600 mt-2">0</p>
+      </div>
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-rose-600 uppercase tracking-wide">Vendidos</span>
+          <i data-lucide="badge-dollar-sign" class="w-4 h-4 text-rose-500"></i>
+        </div>
+        <p id="kpiSold" class="text-3xl font-extrabold text-rose-600 mt-2">0</p>
+      </div>
+    </section>
+
+    <!-- RESUMEN POR MODELO (COLAPSABLE) -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      <button onclick="toggleSummary()" class="w-full px-5 py-3.5 flex items-center justify-between hover:bg-slate-50 transition">
+        <div class="flex items-center gap-2.5">
+          <i data-lucide="bar-chart-3" class="w-5 h-5 text-blue-600"></i>
+          <h2 class="text-sm font-bold text-slate-800">Disponibilidad por Modelo</h2>
+          <span id="alertBadge" class="hidden text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700"></span>
+        </div>
+        <i id="summaryChevron" data-lucide="chevron-down" class="w-5 h-5 text-slate-400 transition-transform"></i>
+      </button>
+      <div id="summaryBody" class="px-5 pb-4 border-t border-slate-100">
+        <div id="modelSummaryGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-4"></div>
+      </div>
+    </section>
+
+    <!-- FILTROS Y VISTA -->
+    <section class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
+      <div class="flex flex-col sm:flex-row gap-3 flex-1">
+        <div class="relative flex-1">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+          <input id="searchInput" type="text" placeholder="Buscar por VIN, marca, modelo, versión o color..."
+            oninput="renderInventory()"
+            class="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500">
+        </div>
+        <select id="statusFilter" onchange="renderInventory()"
+          class="px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="Todos">Todos los estados</option>
+          <option value="Disponible">Disponible</option>
+          <option value="Apartado">Apartado</option>
+          <option value="Vendido">Vendido</option>
+        </select>
+      </div>
+      <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-lg self-end md:self-auto">
+        <button id="btnViewGrid" onclick="setView('grid')" class="px-3 py-1.5 rounded-md text-xs font-semibold bg-white shadow-sm text-slate-800 inline-flex items-center gap-1.5">
+          <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i> Tarjetas
+        </button>
+        <button id="btnViewTable" onclick="setView('table')" class="px-3 py-1.5 rounded-md text-xs font-semibold text-slate-500 hover:text-slate-800 inline-flex items-center gap-1.5">
+          <i data-lucide="table-2" class="w-3.5 h-3.5"></i> Tabla
+        </button>
+      </div>
+    </section>
+
+    <!-- CONTENEDOR INVENTARIO -->
+    <section id="inventoryContainer"></section>
+  </main>
+
+  <!-- MODAL AGREGAR / EDITAR AUTO -->
+  <div id="carModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+      <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white z-10">
+        <h3 id="carModalTitle" class="text-lg font-bold text-slate-900">Agregar Nueva Unidad</h3>
+        <button onclick="closeCarModal()" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="carForm" onsubmit="handleCarSubmit(event)" class="p-6 space-y-4">
+        <input type="hidden" id="carId">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Número de VIN (único) *</label>
+            <input id="fVin" type="text" required placeholder="Ej. 3VW2B7AJ5JM123456"
+              class="w-full px-3 py-2 text-sm uppercase font-mono rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Marca *</label>
+            <input id="fMarca" type="text" required placeholder="Ej. Volkswagen"
+              class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Modelo *</label>
+            <input id="fModelo" type="text" required placeholder="Ej. Jetta"
+              class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Versión *</label>
+            <input id="fVersion" type="text" required placeholder="Ej. Trendline"
+              class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Año *</label>
+            <input id="fAnio" type="number" required min="1990" max="2030" placeholder="2026"
+              class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Color *</label>
+            <input id="fColor" type="text" required placeholder="Ej. Blanco Puro"
+              class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Transmisión *</label>
+            <select id="fTransmision" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none">
+              <option value="Automática">Automática</option>
+              <option value="Estándar">Estándar</option>
+              <option value="Tiptronic">Tiptronic</option>
+              <option value="DSG">DSG</option>
+              <option value="CVT">CVT</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Kilometraje (km)</label>
+            <input id="fKm" type="number" min="0" value="0"
+              class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Precio (MXN) *</label>
+            <input id="fPrecio" type="number" required min="0" step="0.01" placeholder="459900"
+              class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Estado</label>
+            <select id="fEstado" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none">
+              <option value="Disponible">Disponible</option>
+              <option value="Apartado">Apartado</option>
+              <option value="Vendido">Vendido</option>
+            </select>
+          </div>
+          <div class="sm:col-span-2 space-y-2">
+            <label class="block text-xs font-semibold text-slate-600">Fotografía (subir archivo o pegar URL)</label>
+            <div class="flex flex-col sm:flex-row gap-2">
+              <input id="fFotoFile" type="file" accept="image/*" onchange="handleImageUpload(event)"
+                class="text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
+              <input id="fFotoUrl" type="text" placeholder="O pega URL de imagen (https://...)"
+                class="flex-1 px-3 py-2 text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+            </div>
+            <img id="fFotoPreview" class="hidden w-full h-40 object-cover rounded-xl border border-slate-200 mt-2" alt="Vista previa">
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Notas</label>
+            <textarea id="fNotas" rows="2" placeholder="Observaciones, equipamiento, asesor que apartó, etc."
+              class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none"></textarea>
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+          <button type="button" onclick="closeCarModal()" class="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 rounded-lg">Cancelar</button>
+          <button type="submit" class="px-5 py-2 text-sm font-semibold bg-blue-600 hover:bg-blue-500 text-white rounded-lg shadow-sm">Guardar Unidad</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL PIN DE GERENTE -->
+  <div id="managerModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="shield-check" class="w-5 h-5 text-blue-600"></i>
+          <h3 class="text-base font-bold text-slate-900">Panel de Gerente</h3>
+        </div>
+        <button onclick="closeManagerModal()" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div id="managerPinStep" class="space-y-3">
+        <p class="text-xs text-slate-500">Ingresa el PIN de gerente para acceder a opciones avanzadas (por defecto: <strong>1234</strong>).</p>
+        <input id="managerPinInput" type="password" inputmode="numeric" placeholder="PIN de gerente"
+          class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+        <button onclick="unlockManagerPanel()" class="w-full py-2 text-sm font-semibold bg-slate-900 hover:bg-slate-800 text-white rounded-lg">Desbloquear</button>
+      </div>
+
+      <div id="managerActionsStep" class="hidden space-y-4">
+        <div class="space-y-2">
+          <label class="block text-xs font-semibold text-slate-600">Cambiar PIN de gerente</label>
+          <div class="flex gap-2">
+            <input id="newPinInput" type="password" inputmode="numeric" placeholder="Nuevo PIN (mín. 4 dígitos)"
+              class="flex-1 px-3 py-2 text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+            <button onclick="changeManagerPin()" class="px-3.5 py-2 text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white rounded-lg">Guardar</button>
+          </div>
+        </div>
+        <div class="pt-3 border-t border-slate-200 space-y-2">
+          <p class="text-xs font-semibold text-rose-600">Zona peligrosa</p>
+          <button onclick="clearAllInventory()"
+            class="w-full py-2.5 text-sm font-semibold bg-rose-600 hover:bg-rose-500 text-white rounded-lg inline-flex items-center justify-center gap-2">
+            <i data-lucide="trash-2" class="w-4 h-4"></i> Vaciar inventario completo
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden px-4 py-3 rounded-xl shadow-lg text-sm font-medium text-white bg-slate-900"></div>
+
+  <!-- FIREBASE + LÓGICA -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getFirestore, collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, getDocs
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    // 🔧 Opcional: pega aquí las credenciales de tu proyecto Firebase para sincronización en la nube.
+    // Si lo dejas vacío, la app funcionará en modo local (localStorage) sin recargar autos de prueba.
+    const firebaseConfig = {
+      apiKey: "",
+      authDomain: "",
+      projectId: "",
+      storageBucket: "",
+      messagingSenderId: "",
+      appId: ""
+    };
+
+    const USE_FIREBASE = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
+    const STORAGE_KEY = "autostock_pro_inventory_v2";
+    const PIN_KEY = "autostock_pro_manager_pin";
+
+    let db = null;
+    let carsRef = null;
+    let cars = [];
+    let currentView = "grid";
+    let uploadedBase64 = "";
+
+    const syncEl = document.getElementById("syncStatus");
+
+    function getPin() {
+      return localStorage.getItem(PIN_KEY) || "1234";
+    }
+
+    function showToast(msg, isError = false) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.className = `fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl shadow-lg text-sm font-medium text-white ${isError ? "bg-rose-600" : "bg-slate-900"}`;
+      setTimeout(() => t.classList.add("hidden"), 3000);
+    }
+
+    function saveLocal() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(cars));
+    }
+
+    function loadLocal() {
+      try {
+        cars = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+      } catch {
+        cars = [];
+      }
+      renderAll();
+    }
+
+    if (USE_FIREBASE) {
+      const app = initializeApp(firebaseConfig);
+      db = getFirestore(app);
+      carsRef = collection(db, "inventory");
+      syncEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span> Firebase en vivo`;
+      onSnapshot(carsRef, (snapshot) => {
+        cars = snapshot.docs.map((d) => ({ ...d.data(), id: d.id }));
+        renderAll();
+      }, (err) => {
+        console.error(err);
+        syncEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-400"></span> Error de red`;
+        showToast("Error al sincronizar con Firebase: " + err.message, true);
+      });
+    } else {
+      syncEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span> Modo local`;
+      loadLocal();
+    }
+
+    function formatPrice(n) {
+      return new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", maximumFractionDigits: 0 }).format(Number(n) || 0);
+    }
+
+    function statusBadge(status) {
+      if (status === "Disponible") return "bg-emerald-100 text-emerald-700";
+      if (status === "Apartado") return "bg-amber-100 text-amber-700";
+      return "bg-rose-100 text-rose-700";
+    }
+
+    function renderAll() {
+      const total = cars.length;
+      const available = cars.filter(c => c.estado === "Disponible").length;
+      const reserved = cars.filter(c => c.estado === "Apartado").length;
+      const sold = cars.filter(c => c.estado === "Vendido").length;
+
+      document.getElementById("kpiTotal").textContent = total;
+      document.getElementById("kpiAvailable").textContent = available;
+      document.getElementById("kpiReserved").textContent = reserved;
+      document.getElementById("kpiSold").textContent = sold;
+
+      renderModelSummary();
+      renderInventory();
+      lucide.createIcons();
+    }
+
+    function renderModelSummary() {
+      const grid = document.getElementById("modelSummaryGrid");
+      const badge = document.getElementById("alertBadge");
+      const map = {};
+      cars.forEach(c => {
+        const key = `${c.marca || ""} ${c.modelo || ""}`.trim() || "Sin modelo";
+        if (!map[key]) map[key] = { total: 0, disp: 0 };
+        map[key].total++;
+        if (c.estado === "Disponible") map[key].disp++;
+      });
+
+      const entries = Object.entries(map).sort((a, b) => a[0].localeCompare(b[0]));
+      if (entries.length === 0) {
+        badge.classList.add("hidden");
+        grid.innerHTML = `<p class="text-xs text-slate-400 col-span-full">Aún no hay unidades registradas.</p>`;
+        return;
+      }
+
+      const lowCount = entries.filter(([, v]) => v.disp <= 1).length;
+      if (lowCount > 0) {
+        badge.textContent = `${lowCount} alerta${lowCount > 1 ? "s" : ""}`;
+        badge.classList.remove("hidden");
+      } else {
+        badge.classList.add("hidden");
+      }
+
+      grid.innerHTML = entries.map(([name, v]) => {
+        const alertClass = v.disp === 0 ? "border-rose-200 bg-rose-50" : v.disp === 1 ? "border-amber-200 bg-amber-50" : "border-slate-200 bg-slate-50";
+        const tag = v.disp === 0
+          ? `<span class="text-[10px] font-bold text-rose-700 bg-rose-100 px-2 py-0.5 rounded-full">AGOTADO</span>`
+          : v.disp === 1
+          ? `<span class="text-[10px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">STOCK BAJO</span>`
+          : `<span class="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">OK</span>`;
+        return `
+          <div class="rounded-xl border p-3 flex items-center justify-between ${alertClass}">
+            <div class="min-w-0">
+              <p class="text-xs font-bold text-slate-800 truncate">${name}</p>
+              <p class="text-[11px] text-slate-500">${v.disp} disp. / ${v.total} total</p>
+            </div>
+            ${tag}
+          </div>`;
+      }).join("");
+    }
+
+    window.renderInventory = function() {
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const status = document.getElementById("statusFilter").value;
+      const container = document.getElementById("inventoryContainer");
+
+      const filtered = cars.filter(c => {
+        if (status !== "Todos" && c.estado !== status) return false;
+        if (!q) return true;
+        return [c.vin, c.marca, c.modelo, c.version, c.color, c.anio, c.notas]
+          .some(v => String(v || "").toLowerCase().includes(q));
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-12 text-center space-y-3">
+            <i data-lucide="car" class="w-10 h-10 text-slate-300 mx-auto"></i>
+            <p class="text-sm font-semibold text-slate-700">${cars.length === 0 ? "Tu inventario está en 0" : "Sin resultados para tu búsqueda"}</p>
+            <p class="text-xs text-slate-500">${cars.length === 0 ? "Comienza agregando tu primera unidad real con su número de VIN." : "Prueba con otro término o cambia el filtro de estado."}</p>
+            ${cars.length === 0 ? `<button onclick="openCarModal()" class="mt-2 inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold px-4 py-2 rounded-lg"><i data-lucide="plus" class="w-4 h-4"></i> Agregar primer auto</button>` : ""}
+          </div>`;
+        lucide.createIcons();
+        return;
+      }
+
+      if (currentView === "grid") {
+        container.innerHTML = `<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">${filtered.map(c => `
+          <article class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm card-hover flex flex-col">
+            <div class="relative h-44 bg-slate-100">
+              ${c.foto
+                ? `<img src="${c.foto}" alt="${c.marca} ${c.modelo}" class="w-full h-full object-cover">`
+                : `<div class="w-full h-full flex items-center justify-center text-slate-300"><i data-lucide="image" class="w-10 h-10"></i></div>`}
+              <span class="absolute top-3 right-3 text-xs font-bold px-2.5 py-1 rounded-full shadow-sm ${statusBadge(c.estado)}">${c.estado}</span>
+            </div>
+            <div class="p-4 flex-1 flex flex-col justify-between gap-3">
+              <div>
+                <div class="flex items-start justify-between gap-2">
+                  <h3 class="text-base font-bold text-slate-900 leading-snug">${c.marca} ${c.modelo} <span class="font-normal text-slate-500">${c.anio}</span></h3>
+                </div>
+                <p class="text-xs text-slate-500">${c.version} · ${c.color} · ${c.transmision}</p>
+                <p class="text-[11px] font-mono text-slate-400 mt-1">VIN: ${c.vin}</p>
+                <p class="text-xl font-extrabold text-slate-900 mt-2">${formatPrice(c.precio)}</p>
+                ${c.notas ? `<p class="text-xs text-slate-500 mt-1 line-clamp-2">${c.notas}</p>` : ""}
+              </div>
+              <div class="flex items-center gap-2 pt-3 border-t border-slate-100">
+                <select onchange="quickStatus('${c.id}', this.value)" class="flex-1 text-xs px-2 py-1.5 rounded-lg border border-slate-300 bg-white">
+                  <option value="Disponible" ${c.estado === "Disponible" ? "selected" : ""}>Disponible</option>
+                  <option value="Apartado" ${c.estado === "Apartado" ? "selected" : ""}>Apartado</option>
+                  <option value="Vendido" ${c.estado === "Vendido" ? "selected" : ""}>Vendido</option>
+                </select>
+                <button onclick="editCarWithPin('${c.id}')" title="Editar (PIN)" class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">
+                  <i data-lucide="pencil" class="w-4 h-4"></i>
+                </button>
+                <button onclick="deleteCarWithPin('${c.id}')" title="Eliminar (PIN)" class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+          </article>`).join("")}</div>`;
+      } else {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+                <tr>
+                  <th class="px-4 py-3">Unidad</th>
+                  <th class="px-4 py-3">VIN</th>
+                  <th class="px-4 py-3">Color</th>
+                  <th class="px-4 py-3">Precio</th>
+                  <th class="px-4 py-3">Estado</th>
+                  <th class="px-4 py-3 text-right">Acciones</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${filtered.map(c => `
+                  <tr class="hover:bg-slate-50">
+                    <td class="px-4 py-3 font-semibold text-slate-900">${c.marca} ${c.modelo} <span class="font-normal text-slate-500">${c.version} ${c.anio}</span></td>
+                    <td class="px-4 py-3 font-mono text-xs text-slate-600">${c.vin}</td>
+                    <td class="px-4 py-3 text-slate-600">${c.color}</td>
+                    <td class="px-4 py-3 font-bold text-slate-900">${formatPrice(c.precio)}</td>
+                    <td class="px-4 py-3"><span class="text-xs font-bold px-2.5 py-1 rounded-full ${statusBadge(c.estado)}">${c.estado}</span></td>
+                    <td class="px-4 py-3 text-right space-x-1 whitespace-nowrap">
+                      <button onclick="editCarWithPin('${c.id}')" class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                      <button onclick="deleteCarWithPin('${c.id}')" class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                    </td>
+                  </tr>`).join("")}
+              </tbody>
+            </table>
+          </div>`;
+      }
+      lucide.createIcons();
+    };
+
+    window.setView = function(v) {
+      currentView = v;
+      document.getElementById("btnViewGrid").className = v === "grid"
+        ? "px-3 py-1.5 rounded-md text-xs font-semibold bg-white shadow-sm text-slate-800 inline-flex items-center gap-1.5"
+        : "px-3 py-1.5 rounded-md text-xs font-semibold text-slate-500 hover:text-slate-800 inline-flex items-center gap-1.5";
+      document.getElementById("btnViewTable").className = v === "table"
+        ? "px-3 py-1.5 rounded-md text-xs font-semibold bg-white shadow-sm text-slate-800 inline-flex items-center gap-1.5"
+        : "px-3 py-1.5 rounded-md text-xs font-semibold text-slate-500 hover:text-slate-800 inline-flex items-center gap-1.5";
+      renderInventory();
+    };
+
+    window.toggleSummary = function() {
+      const body = document.getElementById("summaryBody");
+      const chev = document.getElementById("summaryChevron");
+      body.classList.toggle("hidden");
+      chev.classList.toggle("rotate-180");
+    };
+
+    window.openCarModal = function(car = null) {
+      uploadedBase64 = "";
+      document.getElementById("carForm").reset();
+      document.getElementById("carId").value = car ? car.id : "";
+      document.getElementById("carModalTitle").textContent = car ? "Editar Unidad" : "Agregar Nueva Unidad";
+      const prev = document.getElementById("fFotoPreview");
+      if (car) {
+        document.getElementById("fVin").value = car.vin || "";
+        document.getElementById("fMarca").value = car.marca || "";
+        document.getElementById("fModelo").value = car.modelo || "";
+        document.getElementById("fVersion").value = car.version || "";
+        document.getElementById("fAnio").value = car.anio || "";
+        document.getElementById("fColor").value = car.color || "";
+        document.getElementById("fTransmision").value = car.transmision || "Automática";
+        document.getElementById("fKm").value = car.km ?? 0;
+        document.getElementById("fPrecio").value = car.precio ?? "";
+        document.getElementById("fEstado").value = car.estado || "Disponible";
+        document.getElementById("fNotas").value = car.notas || "";
+        document.getElementById("fFotoUrl").value = car.foto && !car.foto.startsWith("data:") ? car.foto : "";
+        if (car.foto) {
+          uploadedBase64 = car.foto.startsWith("data:") ? car.foto : "";
+          prev.src = car.foto;
+          prev.classList.remove("hidden");
+        } else {
+          prev.classList.add("hidden");
+        }
+      } else {
+        prev.classList.add("hidden");
+      }
+      document.getElementById("carModal").classList.remove("hidden");
+      document.getElementById("carModal").classList.add("flex");
+    };
+
+    window.closeCarModal = function() {
+      document.getElementById("carModal").classList.add("hidden");
+      document.getElementById("carModal").classList.remove("flex");
+    };
+
+    window.handleImageUpload = function(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement("canvas");
+          const maxW = 900;
+          const scale = Math.min(1, maxW / img.width);
+          canvas.width = img.width * scale;
+          canvas.height = img.height * scale;
+          canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+          uploadedBase64 = canvas.toDataURL("image/jpeg", 0.72);
+          const prev = document.getElementById("fFotoPreview");
+          prev.src = uploadedBase64;
+          prev.classList.remove("hidden");
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    };
+
+    window.handleCarSubmit = async function(e) {
+      e.preventDefault();
+      const id = document.getElementById("carId").value;
+      const payload = {
+        vin: document.getElementById("fVin").value.trim().toUpperCase(),
+        marca: document.getElementById("fMarca").value.trim(),
+        modelo: document.getElementById("fModelo").value.trim(),
+        version: document.getElementById("fVersion").value.trim(),
+        anio: Number(document.getElementById("fAnio").value),
+        color: document.getElementById("fColor").value.trim(),
+        transmision: document.getElementById("fTransmision").value,
+        km: Number(document.getElementById("fKm").value) || 0,
+        precio: Number(document.getElementById("fPrecio").value) || 0,
+        estado: document.getElementById("fEstado").value,
+        notas: document.getElementById("fNotas").value.trim(),
+        foto: uploadedBase64 || document.getElementById("fFotoUrl").value.trim() || ""
+      };
+
+      try {
+        if (USE_FIREBASE) {
+          if (id) {
+            await updateDoc(doc(db, "inventory", id), payload);
+            showToast("Unidad actualizada en tiempo real");
+          } else {
+            await addDoc(carsRef, payload);
+            showToast("Unidad agregada al inventario");
+          }
+        } else {
+          if (id) {
+            cars = cars.map(c => c.id === id ? { ...payload, id } : c);
+            showToast("Unidad actualizada");
+          } else {
+            cars.unshift({ ...payload, id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) });
+            showToast("Unidad agregada");
+          }
+          saveLocal();
+          renderAll();
+        }
+        closeCarModal();
+      } catch (err) {
+        console.error(err);
+        showToast("Error al guardar: " + err.message, true);
+      }
+    };
+
+    window.quickStatus = async function(id, estado) {
+      try {
+        if (USE_FIREBASE) {
+          await updateDoc(doc(db, "inventory", id), { estado });
+        } else {
+          cars = cars.map(c => c.id === id ? { ...c, estado } : c);
+          saveLocal();
+          renderAll();
+        }
+        showToast(`Estado actualizado a ${estado}`);
+      } catch (err) {
+        showToast("Error al actualizar estado: " + err.message, true);
+      }
+    };
+
+    window.editCarWithPin = function(id) {
+      const pin = prompt("Ingresa el PIN de gerente para editar:");
+      if (pin !== getPin()) return showToast("PIN incorrecto", true);
+      const car = cars.find(c => c.id === id);
+      if (car) openCarModal(car);
+    };
+
+    window.deleteCarWithPin = async function(id) {
+      const pin = prompt("Ingresa el PIN de gerente para eliminar esta unidad:");
+      if (pin !== getPin()) return showToast("PIN incorrecto", true);
+      if (!confirm("¿Seguro que deseas eliminar permanentemente esta unidad?")) return;
+      try {
+        if (USE_FIREBASE) {
+          await deleteDoc(doc(db, "inventory", id));
+        } else {
+          cars = cars.filter(c => c.id !== id);
+          saveLocal();
+          renderAll();
+        }
+        showToast("Unidad eliminada");
+      } catch (err) {
+        console.error(err);
+        showToast("Error al eliminar: " + err.message, true);
+      }
+    };
+
+    window.openManagerModal = function() {
+      document.getElementById("managerPinInput").value = "";
+      document.getElementById("managerPinStep").classList.remove("hidden");
+      document.getElementById("managerActionsStep").classList.add("hidden");
+      document.getElementById("managerModal").classList.remove("hidden");
+      document.getElementById("managerModal").classList.add("flex");
+    };
+
+    window.closeManagerModal = function() {
+      document.getElementById("managerModal").classList.add("hidden");
+      document.getElementById("managerModal").classList.remove("flex");
+    };
+
+    window.unlockManagerPanel = function() {
+      if (document.getElementById("managerPinInput").value === getPin()) {
+        document.getElementById("managerPinStep").classList.add("hidden");
+        document.getElementById("managerActionsStep").classList.remove("hidden");
+      } else {
+        showToast("PIN incorrecto", true);
+      }
+    };
+
+    window.changeManagerPin = function() {
+      const p = document.getElementById("newPinInput").value.trim();
+      if (p.length < 4) return showToast("El PIN debe tener al menos 4 dígitos", true);
+      localStorage.setItem(PIN_KEY, p);
+      document.getElementById("newPinInput").value = "";
+      showToast("PIN de gerente actualizado");
+    };
+
+    window.clearAllInventory = async function() {
+      if (!confirm("¿Deseas eliminar TODAS las unidades del inventario?")) return;
+      if (!confirm("Segunda confirmación: esta acción dejará el inventario en 0.")) return;
+      try {
+        if (USE_FIREBASE) {
+          const snap = await getDocs(carsRef);
+          await Promise.all(snap.docs.map(d => deleteDoc(doc(db, "inventory", d.id))));
+        } else {
+          cars = [];
+          saveLocal();
+          renderAll();
+        }
+        closeManagerModal();
+        showToast("Inventario vaciado completamente");
+      } catch (err) {
+        console.error(err);
+        showToast("Error al vaciar inventario: " + err.message, true);
+      }
+    };
+  </script>
+</body>
+</html>
